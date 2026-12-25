@@ -26,3 +26,6 @@ Copy the selected media to the bucket preserving all relative object keys. Set u
  
 ## Limits
 This MVP has no account, backend, auto-publication, transcoding service, tracking, or social posting. The local publication staging utility is deliberately narrow; it accepts already-prepared approved derivatives rather than rendering or generating thumbnails. Social previews and sitemap need SITE_URL. Responsive CSS and semantic controls are implemented; browser/device accessibility review and actual CORS/Pages/R2 deployment acceptance remain owner gates. Media and metadata rights, license and public release are separate decisions.
+
+## About, media rights and release review
+The About and Copyright & Usage pages are static routes. See [publication checklist](PUBLICATION.md) for optional public credits, Jagex notice placement, independent rights review and explicit publication gates. The build defaults to synthetic demo attribution; real game-derived media pages display the prescribed notice. No release is implied. A game-derived publication manifest also requires the owner's explicit `rightsReviewed: true` assertion. The site itself does not decide whether media is lawful or grant usage rights.

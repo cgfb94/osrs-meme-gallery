@@ -1,0 +1,21 @@
+# Publication checklist
+This checklist is for the gallery owner; no real media is published by this repository.
+
+- [ ] Re-read the current [Jagex Fan Content Policy](https://legal.jagex.com/docs/policies/fan-content-policy) and applicable terms before each release. Review recorded 25 December 2026, policy v1.4 dated 29 September 2026. This is a checklist, not legal clearance or advice.
+- [ ] Review exact intended use and obtain clarity or rights where needed. Section 3.1 sets a revocable, nontransferable, non-commercial, non-sublicensable permission subject to the policy. Non-commercial use alone is not blanket authorization.
+- [ ] Review the permitted artwork and 3D provisions (4.1.3 and 4.1.5: personal 3D use and short animated films), and own-site sharing under 4.2. Confirm the intended distribution of downloadable derivatives rather than extrapolating that these provisions automatically cover the gallery.
+- [ ] Separately review restrictions concerning reverse engineering and unauthorized game access (6.1.2) and software/applications (6.1.3), including how game-cache extraction and an open-source toolkit fit within them. Official program modifications/plugins have separate conditions (4.1.6). Do not assume those conditions cover a standalone toolkit.
+- [ ] Keep the initial gallery non-commercial; sections 5.4 and 6.1.8 restrict commercial exploitation involving generative AI. No Jagex approval is implied. Resolve any uncertain policy scope with appropriate rights review or clarification before release; do not contact Jagex without owner authorization.
+- [ ] Identify and review original meme references, sources, known creators and third-party rights. Record collection-specific credits, licences, restrictions and the appropriate production credits. Never impose a blanket media licence or claim ownership of underlying IP. Software licences and media rights are independent.
+- [ ] Review every chosen variant visually; explicitly approve the specific public selection separately from creative or production approval. Set `publicationApproved: true` and, for game-derived content, `rightsReviewed: true` only after the owner completes the actual review. Those flags record an assertion, not legal verification.
+- [ ] Use public catalogue fields only. Exclude private scenes, cache, geometry, internal project metadata, unapproved media and private paths. The v1 validator rejects undeclared fields; sanitize field values as well.
+- [ ] Run staging in dry-run mode, confirm public object keys, byte sizes, hashes and derivative formats; check that each game-derived listing/detail displays the exact section 8.1 notice visibly. Synthetic fixtures must not falsely claim Jagex derivation.
+- [ ] Confirm the About and Copyright & Usage links function and the public issue link warns users against sensitive disclosures. Configure a dedicated private contact URL only with the owner's approval; do not publish personal email or create a contact account without permission.
+- [ ] Test actual responsive layout, playback, downloadable media, CORS if relevant, accessibility, nested routes and link previews against the final site URL. Obtain explicit permission before enabling Pages, publishing anything or modifying CI/visibility.
+
+## Optional collection credits
+In catalogue v1, `collections[].credits` supports:
+```json
+{"originalMeme":"Original reference title","creator":"Known creator","source":"Source description","sourceUrl":"https://example.org/source","gameAttribution":"Relevant game attribution","thirdPartyLicences":["Specific documented terms"],"restrictions":["Specific verified restriction"],"productionCredits":["Contributor"]}
+```
+Omit unknown fields rather than guessing. Source URLs must be HTTPS without embedded credentials. Text is escaped. Real catalogues default to game-derived attribution; setting `gameDerived:false` on a collection is appropriate only where no game IP is used. A synthetic catalogue cannot mark a collection as game-derived. The build-time optional `COPYRIGHT_CONTACT_URL` accepts a public HTTPS entrypoint to an owner-approved private reporting channel; the default uses repository issues with a public privacy warning.
