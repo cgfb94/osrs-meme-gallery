@@ -1,0 +1,1 @@
+{"name":"osrs-meme-gallery","version":"0.1.0","private":true,"type":"module","scripts":{"build":"node scripts/build.mjs","test":"node --test","preview":"node scripts/preview.mjs","stage":"node scripts/stage.mjs"},"engines":{"node":">=20"}}
