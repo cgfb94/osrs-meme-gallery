@@ -153,4 +153,52 @@ test("private metadata paths and credential-bearing URLs are rejected before pub
  x.collections[0].variants[0].assets[0].url="https://example.org/media.png?v=1";
  assert.doesNotThrow(()=>validate(x));
 });
+
+test("catalogue rejects contradictory source and remote delivery identities before build",()=>{
+ const inconsistent=structuredClone(c);
+ const first=inconsistent.collections[0].variants[0].assets[0];
+ const again=inconsistent.collections[0].variants[1].assets.find(a=>a.objectKey===first.objectKey);
+ assert.ok(again,"fixture must deliberately reuse a media object");
+ again.sha256="f".repeat(64);
+ assert.throws(()=>validate(inconsistent),/Conflicting media identity/);
+ const remote=structuredClone(c);remote.mediaBaseUrl="https://media.example.org/";
+ const one=remote.collections[0].variants[0].assets[0], two=remote.collections[0].variants[0].assets[1];
+ one.url="https://media.example.org/shared-content#first";
+ two.url="https://MEDIA.example.org/shared-content#second";
+ assert.notEqual(one.sha256,two.sha256);
+ assert.throws(()=>validate(remote),/Conflicting delivery identity/);
+ const f=join(temp,"conflicting-remote.json"),dest=join(temp,"conflicting-remote");
+ writeFileSync(f,JSON.stringify(remote));
+ assert.throws(()=>execFileSync(process.execPath,["scripts/build.mjs"],{cwd,stdio:"pipe",env:{...process.env,GALLERY_CATALOGUE:f,GALLERY_MEDIA_ROOT:"",GALLERY_OUT:dest}}),/Conflicting delivery identity/);
+ assert.ok(!existsSync(dest));
+});
+test("portable keys reject case aliases and file/directory conflicts, permit exact reuse",()=>{
+ assert.doesNotThrow(()=>validate(structuredClone(c)));
+ const cases=[
+  ["demo/PostEr.png","demo/poster.png"],
+  ["demo/poster.png/child.gif","demo/poster.png"],
+ ];
+ for(const [bad,good] of cases){
+  const x=structuredClone(c);
+  const asset=x.collections[0].variants[0].assets.find(a=>a.format===bad.split(".").at(-1));
+  assert.ok(asset);
+  x.collections[0].variants[0].poster=good;asset.objectKey=bad;
+  assert.throws(()=>validate(x),/Conflicting portable media paths/);
+ }
+});
+
+test("locally proved poster bytes cannot contradict a shared remote asset delivery",async()=>{
+ const x=structuredClone(c), v=x.collections[0].variants[0], asset=v.assets.find(a=>a.format==="png");
+ const source=join(temp,"poster-delivery-proof");cpSync(join(out,"media"),source,{recursive:true});
+ v.poster="demo/other-poster.png";
+ writeFileSync(join(source,v.poster),Buffer.from("synthetic distinct poster bytes for identity check only"));
+ v.posterUrl="https://media.example.org/reused.png#poster";
+ asset.url="https://media.example.org/reused.png#asset";
+ assert.doesNotThrow(()=>validate(x),"poster lacks declared checksum until local proof");
+ await assert.rejects(collectMedia(x,mediaRoot(source)),/Conflicting delivery identity/);
+ const manifest=join(temp,"poster-delivery-manifest.json"),stage=join(temp,"poster-delivery-stage");
+ writeFileSync(manifest,JSON.stringify({publicationApproved:true,selected:x.collections.flatMap(g=>g.variants.map(v=>g.id+"/"+v.id)),catalogue:x}));
+ assert.throws(()=>execFileSync(process.execPath,["scripts/stage.mjs",manifest,source,stage,"--write"],{cwd,stdio:"pipe"}),/Conflicting delivery identity/);
+ assert.ok(!existsSync(stage));
+});
 test.after(()=>rmSync(temp,{recursive:true,force:true}));

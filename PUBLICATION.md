@@ -20,3 +20,24 @@ In catalogue v1, `collections[].credits` supports:
 {"originalMeme":"Original reference title","creator":"Known creator","source":"Source description","sourceUrl":"https://example.org/source","gameAttribution":"Relevant game attribution","thirdPartyLicences":["Specific documented terms"],"restrictions":["Specific verified restriction"],"productionCredits":["Contributor"]}
 ```
 Omit unknown fields rather than guessing. Optional variant `attribution` strings are visibly escaped and displayed on that variant's page. Variant `provenance` is machine-readable public metadata, not a private audit record; do not copy internal task paths, manifests, credentials or private project identifiers into it. Source URLs must be HTTPS without embedded credentials. Text is escaped. Real catalogues default to game-derived attribution; setting `gameDerived:false` on a collection is appropriate only where no game IP is used. A synthetic catalogue cannot mark a collection as game-derived. The build-time optional `COPYRIGHT_CONTACT_URL` accepts a public HTTPS entrypoint to an owner-approved private reporting channel; the default uses repository issues with a public privacy warning.
+
+### Cross-catalogue media identity preflight
+
+Each portable object key must identify the same declared bytes, SHA-256,
+format, dimensions, timing and transparency/caption classification
+throughout the catalogue. Exact repeated references (including different
+creative revision labels for identical bytes) remain supported. Reject
+case aliases, differently capitalised directory prefixes and file/directory
+conflicts before staging or building, so a Linux-tested catalogue cannot
+silently conflict on another target filesystem.
+
+One public delivery URL must not claim conflicting byte identities even
+when its asset keys differ. URL fragments describe client-side presentation,
+not different downloaded bytes; normalized HTTPS URLs without fragments are
+compared. Local staging/build proof also checks previously unpinned posters
+once their bytes have been hashed. This guards contradictory declarations;
+it neither fetches remote media nor certifies what an origin serves. Actual
+remote byte comparison, visual acceptance and explicit publication approval
+remain mandatory. Synthetic regressions reproduce legacy acceptance of
+conflicting hashes, remote aliases and nonportable paths; 19 offline Node
+tests and the eight-page synthetic build passed.

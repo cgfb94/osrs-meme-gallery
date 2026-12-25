@@ -3,7 +3,7 @@ import {realpathSync, statSync, lstatSync, mkdirSync, existsSync, constants} fro
 import {open} from "node:fs/promises";
 import {resolve, relative, isAbsolute, dirname, basename, join, sep} from "node:path";
 import {createHash} from "node:crypto";
-import {flatten, validKey} from "../src/catalogue.mjs";
+import {flatten, validKey, validateMediaIdentity} from "../src/catalogue.mjs";
 
 function within(root, path) {
   const rel=relative(root,path);
@@ -67,6 +67,7 @@ export async function collectMedia(c,root) {
     await add(v.poster);
     for(const asset of v.assets)await add(asset.objectKey,asset);
   }
+  validateMediaIdentity(c,files);
   return files;
 }
 // Retest the exact bytes streamed to an exclusive new output file. If a

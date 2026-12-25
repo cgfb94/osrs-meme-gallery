@@ -49,6 +49,50 @@ function validateCredits(credits){
  if(credits.sourceUrl!==undefined)safeSourceUrl(credits.sourceUrl);
  for(const k of ["thirdPartyLicences","restrictions","productionCredits"])strings(credits[k],k);
 }
+// A portable object key has one byte identity; one public delivery URL cannot
+// identify two different files. Posters without a declared checksum are checked
+// against locally collected records when available. Do not fetch remote URLs.
+export function validateMediaIdentity(c,fileRecords=null){
+ const paths=new Map(), sources=new Map(), deliveries=new Map();
+ function registerPath(key){
+  const parts=key.split("/");
+  for(let index=0;index<parts.length;index++){
+   const path=parts.slice(0,index+1).join("/"), folded=path.toLowerCase(), file=index===parts.length-1;
+   const prior=paths.get(folded);
+   if(prior&&(prior.path!==path||prior.file!==file))fail("Conflicting portable media paths: "+key);
+   if(!prior)paths.set(folded,{path,file});
+  }
+ }
+ const equal=(a,b)=>a.bytes===b.bytes&&a.sha256===b.sha256;
+ const sameDescription=(a,b)=>a.format===b.format&&a.width===b.width&&a.height===b.height&&
+      a.durationSeconds===b.durationSeconds&&a.transparent===b.transparent&&a.captioned===b.captioned;
+ const rows=flatten(c);
+ for(const {v} of rows){
+  registerPath(v.poster);
+  for(const asset of v.assets){
+   registerPath(asset.objectKey);
+   const prior=sources.get(asset.objectKey);
+   if(prior&&(!equal(prior,asset)||!sameDescription(prior,asset)))fail("Conflicting media identity: "+asset.objectKey);
+   if(!prior)sources.set(asset.objectKey,asset);
+  }
+ }
+ function registerDelivery(key,override){
+  let location=mediaUrl(c.mediaBaseUrl,key,"./",override);
+  if(!location.startsWith("./")){
+   // A URL fragment is client-side presentation only, not another object's bytes.
+   const url=new URL(location);url.hash="";location=url.href;
+  }
+  const record=fileRecords?.get(key)||sources.get(key);
+  if(!record)return;
+  const prior=deliveries.get(location);
+  if(prior&&!equal(prior,record))fail("Conflicting delivery identity: "+key);
+  if(!prior)deliveries.set(location,record);
+ }
+ for(const {v} of rows){
+  registerDelivery(v.poster,v.posterUrl);
+  for(const asset of v.assets)registerDelivery(asset.objectKey,asset.url);
+ }
+}
 export function validate(c){
  keys(c,"catalogueVersion mediaBaseUrl synthetic collections","catalogue");
  if(c.synthetic!==undefined&&typeof c.synthetic!=="boolean")fail("Invalid synthetic flag");
@@ -58,7 +102,7 @@ export function validate(c){
  for(const g of c.collections){keys(g,"id title description tags aliases variants gameDerived credits","collection");if(g.gameDerived!==undefined&&typeof g.gameDerived!=="boolean")fail("Invalid gameDerived flag");if(c.synthetic===true&&g.gameDerived===true)fail("Synthetic catalogue cannot declare game-derived content");if(g.credits!==undefined)validateCredits(g.credits);str(g.title,"collection title");str(g.description,"description");strings(g.tags,"tags");strings(g.aliases,"aliases");ids(g.variants,"variant");
  for(const v of g.variants){keys(v,"id title description poster posterUrl posterAlt published featured tags aliases characters equipment gameModes categories assets attribution provenance","variant");strings(v.attribution,"attribution");strings(v.provenance,"provenance");str(v.title,"variant title");str(v.description,"description");str(v.posterAlt,"poster alt");mediaUrl(c.mediaBaseUrl,v.poster,"./",v.posterUrl);if(typeof v.published!=="string"||!/^\d{4}-\d\d-\d\d$/.test(v.published)||Number.isNaN(Date.parse(v.published))||new Date(v.published).toISOString().slice(0,10)!==v.published)fail("Invalid publication date");if(v.featured!==undefined&&typeof v.featured!=="boolean")fail("Invalid featured flag");for(const k of ["tags","aliases","characters","equipment","gameModes","categories"])strings(v[k],k);ids(v.assets,"asset");
  for(const a of v.assets){keys(a,"id format width height bytes sha256 revision transparent captioned durationSeconds objectKey url","asset");if(!["png","gif","mp4","webp"].includes(a.format)||!a.objectKey.endsWith("."+a.format))fail("Invalid format/key");mediaUrl(c.mediaBaseUrl,a.objectKey,"./",a.url);for(const k of ["width","height","bytes"])if(!Number.isSafeInteger(a[k])||a[k]<1)fail("Invalid "+k);for(const k of ["transparent","captioned"])if(typeof a[k]!=="boolean")fail("Invalid "+k);if(["gif","mp4"].includes(a.format)&&!(Number.isFinite(a.durationSeconds)&&a.durationSeconds>0))fail("Missing animation duration");if(typeof a.sha256!=="string"||!/^[a-f0-9]{64}$/.test(a.sha256))fail("Missing asset checksum");if(!Number.isInteger(a.revision)||a.revision<1)fail("Invalid asset revision");}}
- }return c;
+ }validateMediaIdentity(c);return c;
 }
 export const flatten=c=>c.collections.flatMap(g=>g.variants.map(v=>({g,v})));
 export function search(c,{q="",format="",mode="",category="",transparent=false,captioned=false,sort="featured"}={}){
