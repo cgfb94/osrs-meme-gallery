@@ -1,5 +1,7 @@
-import test from "node:test";import assert from "node:assert/strict";import {readFileSync,mkdtempSync,rmSync,writeFileSync,existsSync} from "node:fs";import {tmpdir} from "node:os";import {join} from "node:path";import {execFileSync} from "node:child_process";
+import test from "node:test";import assert from "node:assert/strict";import {readFileSync,mkdtempSync,rmSync,writeFileSync,existsSync,cpSync,appendFileSync,symlinkSync,unlinkSync} from "node:fs";import {tmpdir} from "node:os";import {join} from "node:path";import {execFileSync} from "node:child_process";
 import {search,validate,mediaUrl} from "../src/catalogue.mjs";
+import {createHash} from "node:crypto";
+import {collectMedia,copyVerified,mediaRoot} from "../scripts/media-integrity.mjs";
 const cwd=new URL("../",import.meta.url);const temp=mkdtempSync(join(tmpdir(),"gallery-test-"));const out=join(temp,"out");
 execFileSync(process.execPath,["scripts/build.mjs"],{cwd,env:{...process.env,GALLERY_OUT:out,SITE_URL:"https://example.github.io/osrs-meme-gallery/"}});
 const c=JSON.parse(readFileSync(join(out,"catalogue.json")));
@@ -27,4 +29,64 @@ test("simulated game-derived catalogue generates policy attribution per media pa
  for(const unsafe of ["javascript:alert(1)","https://user:pass@example.org/","file:///tmp/private","/local"]){const bad=structuredClone(demo);bad.collections[0].credits.sourceUrl=unsafe;assert.throws(()=>validate(bad));}
  const bad=structuredClone(demo);bad.collections[0].credits.privatePath="/private/path";assert.throws(()=>validate(bad));const manifest=join(temp,"simulated-rights-manifest.json");const m={publicationApproved:true,selected:demo.collections.flatMap(g=>g.variants.map(v=>g.id+"/"+v.id)),catalogue:demo};writeFileSync(manifest,JSON.stringify(m));const args=["scripts/stage.mjs",manifest,join(out,"media"),join(temp,"rights-stage")];assert.throws(()=>execFileSync(process.execPath,args,{cwd,stdio:"pipe"}));m.rightsReviewed=true;writeFileSync(manifest,JSON.stringify(m));execFileSync(process.execPath,args,{cwd});
 });
+
+test("schema rejects coerced or missing IDs, impossible dates and non-boolean flags",()=>{
+ const changes=[
+  x=>delete x.collections[0].id,
+  x=>x.collections[0].id=123,
+  x=>delete x.collections[0].variants[0].id,
+  x=>x.collections[0].variants[0].assets[0].id=10,
+  x=>x.collections[0].variants[0].published="2026-02-30",
+  x=>x.collections[0].variants[0].featured="false",
+  x=>x.collections[0].variants[0].posterUrl=false
+ ];
+ for(const change of changes){const x=structuredClone(c);change(x);assert.throws(()=>validate(x));}
+});
+test("build refuses tampered or escaping input media and pre-existing output",t=>{
+ const source=join(temp,"tamper-build-media");cpSync(join(out,"media"),source,{recursive:true});
+ const key=c.collections[0].variants[0].assets[0].objectKey;
+ appendFileSync(join(source,key),"unverified-byte-change");
+ const badOut=join(temp,"tamper-build");
+ const opts={cwd,stdio:"pipe",env:{...process.env,GALLERY_CATALOGUE:join(out,"catalogue.json"),GALLERY_MEDIA_ROOT:source,GALLERY_OUT:badOut}};
+ assert.throws(()=>execFileSync(process.execPath,["scripts/build.mjs"],opts),/Integrity mismatch/);assert.ok(!existsSync(badOut));
+ const symlinkRoot=join(temp,"symlink-build-media");cpSync(join(out,"media"),symlinkRoot,{recursive:true});
+ const poster=c.collections[0].variants[0].poster;
+ unlinkSync(join(symlinkRoot,poster));
+ let linked=true;try{symlinkSync(join(out,"media",poster),join(symlinkRoot,poster),"file");}catch(e){if(process.platform!=="win32"||!["EPERM","EACCES","ENOSYS"].includes(e.code))throw e;linked=false;t.diagnostic("File symlink test requires Windows permission; other cases still run");}
+ if(linked){assert.throws(()=>execFileSync(process.execPath,["scripts/build.mjs"],{...opts,env:{...opts.env,GALLERY_MEDIA_ROOT:symlinkRoot}}),/outside media root/);assert.ok(!existsSync(badOut));}
+ assert.throws(()=>execFileSync(process.execPath,["scripts/build.mjs"],{cwd,stdio:"pipe",env:{...process.env,GALLERY_OUT:out}}),/Output directory must be new/);
+});
+test("stage refuses symlink output parents inside input and dry run returns exact file records",()=>{
+ const manifest=join(temp,"safe-stage-manifest.json");writeFileSync(manifest,JSON.stringify({publicationApproved:true,selected:c.collections.flatMap(g=>g.variants.map(v=>g.id+"/"+v.id)),catalogue:c}));
+ const source=join(out,"media"), alias=join(temp,"inside-media-link");symlinkSync(source,alias,process.platform==="win32"?"junction":"dir");
+ assert.throws(()=>execFileSync(process.execPath,["scripts/stage.mjs",manifest,source,join(alias,"nested"),"--write"],{cwd,stdio:"pipe"}),/outside private media root/);
+ assert.ok(!existsSync(join(source,"nested")));
+ const stage=join(temp,"verified-stage");const args=["scripts/stage.mjs",manifest,source,stage];
+ const dry=JSON.parse(execFileSync(process.execPath,args,{cwd,encoding:"utf8"}));assert.ok(dry.dryRun);assert.ok(!existsSync(stage));assert.ok(dry.fileRecords.every(r=>r.bytes>0&&/^[a-f0-9]{64}$/.test(r.sha256)));
+ execFileSync(process.execPath,[...args,"--write"],{cwd});
+ const receipt=JSON.parse(readFileSync(join(stage,"staging-receipt.json"),"utf8"));
+ assert.deepEqual(receipt.fileRecords,dry.fileRecords);
+ const opts={cwd,stdio:"pipe",env:{...process.env,GALLERY_CATALOGUE:join(stage,"catalogue.json"),GALLERY_MEDIA_ROOT:join(stage,"media"),GALLERY_OUT:join(temp,"verified-build")}};
+ assert.match(execFileSync(process.execPath,["scripts/build.mjs"],{...opts,encoding:"utf8"}),/staging receipt matched/);
+ const poster=c.collections[0].variants[0].poster;appendFileSync(join(stage,"media",poster),"changed poster");
+ const bad=join(temp,"poster-changed");
+ assert.throws(()=>execFileSync(process.execPath,["scripts/build.mjs"],{...opts,env:{...opts.env,GALLERY_OUT:bad}}),/Staging receipt does not match|Integrity mismatch/);assert.ok(!existsSync(bad));
+});
+
+
+test("streamed proof copies multi-chunk bytes and catches change after preflight",async()=>{
+ const source=join(temp,"large-byte-fixture");cpSync(join(out,"media"),source,{recursive:true});
+ const demo=structuredClone(c),asset=demo.collections[0].variants[0].assets[0],key=asset.objectKey;
+ // Test-only bytes, not claimed to be a valid image/video.
+ const bytes=Buffer.alloc(220000);for(let i=0;i<bytes.length;i++)bytes[i]=i%251;
+ writeFileSync(join(source,key),bytes);
+ for(const {v} of demo.collections.flatMap(g=>g.variants.map(v=>({g,v}))))for(const a of v.assets)if(a.objectKey===key){a.bytes=bytes.length;a.sha256=createHash("sha256").update(bytes).digest("hex");}
+ const root=mediaRoot(source),records=await collectMedia(demo,root),dest=join(temp,"stream-copy");
+ assert.equal(records.get(key).bytes,bytes.length);
+ await copyVerified(records,root,dest);
+ assert.deepEqual(readFileSync(join(dest,key)),bytes);
+ appendFileSync(join(source,key),"changed after preflight");
+ await assert.rejects(copyVerified(records,root,join(temp,"stream-rejected")),/Integrity mismatch/);
+});
+
 test.after(()=>rmSync(temp,{recursive:true,force:true}));

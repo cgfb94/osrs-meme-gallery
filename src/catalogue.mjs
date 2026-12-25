@@ -6,14 +6,15 @@ export function validKey(key) {
 }
 export function mediaUrl(base,key,root="./",override) {
   if(!validKey(key)) fail("Unsafe object key: "+key);
-  if (override) {const u=new URL(override); if(u.protocol!=="https:"||u.username||u.password)fail("Override must be HTTPS"); return u.href;}
+  if (typeof base!=="string")fail("Media base must be a string");
+  if (override!==undefined) {if(typeof override!=="string"||!override.trim())fail("Invalid media override");const u=new URL(override); if(u.protocol!=="https:"||u.username||u.password)fail("Override must be HTTPS"); return u.href;}
   if (/^https:\/\//.test(base)) { const u=new URL(base);if(u.username||u.password||u.search||u.hash)fail("Invalid media base");return new URL(key,u.href.replace(/\/?$/,"/")).href; }
   if (!/^\.\/[A-Za-z0-9_./-]+\/$/.test(base)||!validKey(base.slice(2,-1)))fail("Local media base must be ./path/");
   return root+base.slice(2)+key;
 }
 const str=(x,label)=>{if(typeof x!=="string"||!x.trim())fail("Missing "+label);};
 const strings=(x,label)=>{if(x!==undefined&&(!Array.isArray(x)||x.some(v=>typeof v!=="string")))fail("Invalid "+label);};
-function ids(rows,label){const seen=new Set();if(!Array.isArray(rows)||!rows.length)fail("Missing "+label);for(const r of rows){if(!idPattern.test(r.id)||seen.has(r.id))fail("Invalid/duplicate "+label+" ID: "+r.id);seen.add(r.id);}}
+function ids(rows,label){const seen=new Set();if(!Array.isArray(rows)||!rows.length)fail("Missing "+label);for(const r of rows){if(!r||typeof r.id!=="string"||!idPattern.test(r.id)||seen.has(r.id))fail("Invalid/duplicate "+label+" ID: "+r.id);seen.add(r.id);}}
 const keys=(o,allowed,label)=>{if(!o||typeof o!=="object"||Array.isArray(o))fail("Invalid "+label);for(const k of Object.keys(o))if(!allowed.split(" ").includes(k))fail("Unexpected "+label+" field: "+k);};
 export function safeSourceUrl(value){
  if(typeof value!=="string"||!value.trim())fail("Source URL missing");
@@ -35,8 +36,8 @@ export function validate(c){
  mediaUrl(c.mediaBaseUrl,"test.png");
  ids(c.collections,"collection");
  for(const g of c.collections){keys(g,"id title description tags aliases variants gameDerived credits","collection");if(g.gameDerived!==undefined&&typeof g.gameDerived!=="boolean")fail("Invalid gameDerived flag");if(c.synthetic===true&&g.gameDerived===true)fail("Synthetic catalogue cannot declare game-derived content");if(g.credits!==undefined)validateCredits(g.credits);str(g.title,"collection title");str(g.description,"description");strings(g.tags,"tags");strings(g.aliases,"aliases");ids(g.variants,"variant");
- for(const v of g.variants){keys(v,"id title description poster posterUrl posterAlt published featured tags aliases characters equipment gameModes categories assets attribution provenance","variant");strings(v.attribution,"attribution");strings(v.provenance,"provenance");str(v.title,"variant title");str(v.description,"description");str(v.posterAlt,"poster alt");mediaUrl(c.mediaBaseUrl,v.poster,"./",v.posterUrl);if(!/^\d{4}-\d\d-\d\d$/.test(v.published)||Number.isNaN(Date.parse(v.published)))fail("Invalid publication date");for(const k of ["tags","aliases","characters","equipment","gameModes","categories"])strings(v[k],k);ids(v.assets,"asset");
- for(const a of v.assets){keys(a,"id format width height bytes sha256 revision transparent captioned durationSeconds objectKey url","asset");if(!["png","gif","mp4","webp"].includes(a.format)||!a.objectKey.endsWith("."+a.format))fail("Invalid format/key");mediaUrl(c.mediaBaseUrl,a.objectKey,"./",a.url);for(const k of ["width","height","bytes"])if(!Number.isSafeInteger(a[k])||a[k]<1)fail("Invalid "+k);for(const k of ["transparent","captioned"])if(typeof a[k]!=="boolean")fail("Invalid "+k);if(["gif","mp4"].includes(a.format)&&!(Number.isFinite(a.durationSeconds)&&a.durationSeconds>0))fail("Missing animation duration");if(!/^[a-f0-9]{64}$/.test(a.sha256))fail("Missing asset checksum");if(!Number.isInteger(a.revision)||a.revision<1)fail("Invalid asset revision");}}
+ for(const v of g.variants){keys(v,"id title description poster posterUrl posterAlt published featured tags aliases characters equipment gameModes categories assets attribution provenance","variant");strings(v.attribution,"attribution");strings(v.provenance,"provenance");str(v.title,"variant title");str(v.description,"description");str(v.posterAlt,"poster alt");mediaUrl(c.mediaBaseUrl,v.poster,"./",v.posterUrl);if(typeof v.published!=="string"||!/^\d{4}-\d\d-\d\d$/.test(v.published)||Number.isNaN(Date.parse(v.published))||new Date(v.published).toISOString().slice(0,10)!==v.published)fail("Invalid publication date");if(v.featured!==undefined&&typeof v.featured!=="boolean")fail("Invalid featured flag");for(const k of ["tags","aliases","characters","equipment","gameModes","categories"])strings(v[k],k);ids(v.assets,"asset");
+ for(const a of v.assets){keys(a,"id format width height bytes sha256 revision transparent captioned durationSeconds objectKey url","asset");if(!["png","gif","mp4","webp"].includes(a.format)||!a.objectKey.endsWith("."+a.format))fail("Invalid format/key");mediaUrl(c.mediaBaseUrl,a.objectKey,"./",a.url);for(const k of ["width","height","bytes"])if(!Number.isSafeInteger(a[k])||a[k]<1)fail("Invalid "+k);for(const k of ["transparent","captioned"])if(typeof a[k]!=="boolean")fail("Invalid "+k);if(["gif","mp4"].includes(a.format)&&!(Number.isFinite(a.durationSeconds)&&a.durationSeconds>0))fail("Missing animation duration");if(typeof a.sha256!=="string"||!/^[a-f0-9]{64}$/.test(a.sha256))fail("Missing asset checksum");if(!Number.isInteger(a.revision)||a.revision<1)fail("Invalid asset revision");}}
  }return c;
 }
 export const flatten=c=>c.collections.flatMap(g=>g.variants.map(v=>({g,v})));

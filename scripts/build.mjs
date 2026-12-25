@@ -1,16 +1,36 @@
 import {readFileSync,writeFileSync,mkdirSync,copyFileSync,existsSync} from "node:fs";
-import {join,resolve,dirname,relative} from "node:path";
+import {join,dirname} from "node:path";
 import {fixture} from "./fixture.mjs";
+import {mediaRoot,newOutput,collectMedia,copyVerified,verifyStageReceipt} from "./media-integrity.mjs";
 import {validate,mediaUrl,route,flatten,isGameDerived,safeSourceUrl} from "../src/catalogue.mjs";
-const out=resolve(process.env.GALLERY_OUT||"dist");
-mkdirSync(out,{recursive:true});mkdirSync(join(out,"src"),{recursive:true});
-for(const name of ["app.mjs","catalogue.mjs","style.css"])copyFileSync("src/"+name,join(out,"src",name));
 const provided=process.env.GALLERY_CATALOGUE;
-const c=validate(provided?JSON.parse(readFileSync(provided,"utf8")):fixture(out));
-if(provided&&process.env.GALLERY_MEDIA_ROOT){const base=resolve(process.env.GALLERY_MEDIA_ROOT);for(const {v} of flatten(c))for(const key of new Set([v.poster,...v.assets.map(a=>a.objectKey)])){const dest=join(out,"media",key);mkdirSync(dirname(dest),{recursive:true});copyFileSync(join(base,key),dest);}}
-if(process.env.MEDIA_BASE)c.mediaBaseUrl=process.env.MEDIA_BASE;validate(c);
-const site=process.env.SITE_URL?.replace(/\/?$/,"/");
-if(site&&(!/^https:\/\//.test(site)))throw Error("SITE_URL must be HTTPS");
+const root=process.env.GALLERY_MEDIA_ROOT?mediaRoot(process.env.GALLERY_MEDIA_ROOT):null;
+const out=newOutput(process.env.GALLERY_OUT||"dist",root);
+let c,files,stagingReceiptChecked=false;
+if(provided){
+ const catalogueBytes=readFileSync(provided);
+ c=validate(JSON.parse(catalogueBytes));
+ if(process.env.MEDIA_BASE)c.mediaBaseUrl=process.env.MEDIA_BASE;
+ validate(c);
+ if(root){
+   files=await collectMedia(c,root);
+   const receiptPath=process.env.GALLERY_STAGE_RECEIPT||join(dirname(provided),"staging-receipt.json");
+   if(process.env.GALLERY_STAGE_RECEIPT||existsSync(receiptPath)){
+     verifyStageReceipt(JSON.parse(readFileSync(receiptPath,"utf8")),catalogueBytes,c,files);
+     stagingReceiptChecked=true;
+   }
+ }
+ else if(flatten(c).some(({v})=>mediaUrl(c.mediaBaseUrl,v.poster,"./",v.posterUrl).startsWith("./")||v.assets.some(a=>mediaUrl(c.mediaBaseUrl,a.objectKey,"./",a.url).startsWith("./"))))
+   throw Error("Local media URLs require GALLERY_MEDIA_ROOT");
+}
+const site=process.env.SITE_URL?new URL(process.env.SITE_URL):null;
+if(site&&(site.protocol!=="https:"||site.username||site.password||site.search||site.hash))throw Error("SITE_URL must be public HTTPS without credentials, query or fragment");
+if(site)site.pathname=site.pathname.replace(/\/?$/,"/");
+mkdirSync(dirname(out),{recursive:true});mkdirSync(out);mkdirSync(join(out,"src"));
+if(!provided)c=validate(fixture(out));
+if(!provided&&process.env.MEDIA_BASE){c.mediaBaseUrl=process.env.MEDIA_BASE;validate(c);}
+if(files)await copyVerified(files,root,join(out,"media"));
+for(const name of ["app.mjs","catalogue.mjs","style.css"])copyFileSync("src/"+name,join(out,"src",name));
 const esc=x=>String(x??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
 const link=(g,v)=>route(g,v);
 const card=({g,v},root)=>`<a class="card" href="${root+link(g,v)}"><img src="${esc(mediaUrl(c.mediaBaseUrl,v.poster,root,v.posterUrl))}" alt="${esc(v.posterAlt)}" loading="lazy"><span class="eyebrow">${esc(g.title)}</span><h2>${esc(v.title)}</h2><p>${esc(v.description)}</p></a>`;
@@ -41,4 +61,4 @@ for(const g of c.collections){
 page("about/","About","A community gallery of Old School RuneScape reaction images and memes.",root=>`<h1>About</h1><p>A little community collection of Old School RuneScape reaction images and memes. The game-derived pieces use authentic OSRS models, assembled and rendered in Blender with our custom Meme Kit, which we plan to open source.</p><p>Browse, find a favourite and pick a format that suits the moment. This is an unofficial, non-commercial fan project, not affiliated with Jagex.</p><p><a href="${root}copyright/">Copyright &amp; Usage</a></p>`);
 page("copyright/","Copyright & Usage","Attribution, usage and copyright concerns.",root=>`<h1>Copyright &amp; Usage</h1><h2>Game and third-party rights</h2><p>RuneScape and Old School RuneScape intellectual property belongs to Jagex Limited. This unofficial fan project is not endorsed by or affiliated with Jagex. Game-derived content is subject to the <a href="${POLICY}">Jagex Fan Content Policy</a>. Original meme references and other third-party material belong to their respective rightsholders; collection credits identify known sources where available.</p><h2>Using the gallery</h2><p>The gallery is intended to remain non-commercial initially. Downloads do not transfer ownership or grant blanket permission to reuse or redistribute underlying intellectual property. Check the relevant rightsholder terms, collection restrictions and applicable law. No blanket Creative Commons or other media licence is granted. Licensing of the planned open-source toolkit is a separate matter from media rights.</p><p>Demo fixtures are abstract synthetic placeholders, not game-derived works.</p><h2>Copyright or removal requests</h2><p>If a work needs attribution correction or removal, contact us with the gallery URL, a brief description and how we can resolve the issue.</p><p><a href="https://github.com/cgfb94/osrs-meme-gallery/issues">Open a gallery issue</a>. Issues are public: do not include private contact information, personal documents or sensitive evidence.</p>${contact?`<p>For confidential submissions, use the <a href="${esc(contact)}">dedicated private contact channel</a>.</p>`:"<p>A dedicated private contact has not yet been configured. Use the public issue only for non-sensitive details and ask about an appropriate private channel if needed.</p>"}`);
 writeFileSync(join(out,"catalogue.json"),JSON.stringify(c,null,2));writeFileSync(join(out,".nojekyll"),"");if(site)writeFileSync(join(out,"sitemap.xml"),'<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+pages.map(p=>"<url><loc>"+esc(p)+"</loc></url>").join("")+"</urlset>");
-console.log("Built "+pages.length+" static pages in "+out);
+console.log("Built "+pages.length+" static pages in "+out+(provided?(!root?" (remote media bytes not verified)":stagingReceiptChecked?" (local staging receipt matched)":" (local preview; no staging receipt checked)"):""));
