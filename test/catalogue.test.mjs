@@ -89,4 +89,42 @@ test("streamed proof copies multi-chunk bytes and catches change after preflight
  await assert.rejects(copyVerified(records,root,join(temp,"stream-rejected")),/Integrity mismatch/);
 });
 
+test("local relocated media directory matches generated URLs",()=>{
+ const demo=structuredClone(c);demo.mediaBaseUrl="./public/derivatives/";
+ const f=join(temp,"relocated-local.json"),dest=join(temp,"relocated-local");writeFileSync(f,JSON.stringify(demo));
+ execFileSync(process.execPath,["scripts/build.mjs"],{cwd,env:{...process.env,GALLERY_CATALOGUE:f,GALLERY_MEDIA_ROOT:join(out,"media"),GALLERY_OUT:dest}});
+ const v=demo.collections[0].variants[0],key=v.poster;
+ assert.ok(existsSync(join(dest,"public/derivatives",key)));
+ assert.ok(!existsSync(join(dest,"media",key)));
+ assert.match(readFileSync(join(dest,"index.html"),"utf8"),/public\/derivatives\//);
+});
+test("remote media delivery is not verified by local staging and does not duplicate bytes",()=>{
+ const f=join(temp,"remote-delivery.json"),dest=join(temp,"remote-delivery");writeFileSync(f,JSON.stringify(c));
+ const log=execFileSync(process.execPath,["scripts/build.mjs"],{cwd,encoding:"utf8",env:{...process.env,GALLERY_CATALOGUE:f,GALLERY_MEDIA_ROOT:join(out,"media"),MEDIA_BASE:"https://media.example.org/",GALLERY_OUT:dest}});
+ assert.match(log,/remote media bytes not verified/);
+ assert.ok(!existsSync(join(dest,"media")));
+ assert.match(readFileSync(join(dest,"index.html"),"utf8"),/https:\/\/media.example.org\//);
+});
+test("mixed delivery copies only locally referenced files and validates reserved paths",()=>{
+ const demo=structuredClone(c);const key=demo.collections[0].variants[0].assets.find(a=>a.format==="gif").objectKey;
+ for(const g of demo.collections)for(const v of g.variants){
+   for(const a of v.assets)if(a.objectKey===key)a.url="https://media.example.org/"+key;
+   if(v.poster===key)v.posterUrl="https://media.example.org/"+key;
+ }
+ const f=join(temp,"mixed-delivery.json"),dest=join(temp,"mixed-delivery");writeFileSync(f,JSON.stringify(demo));
+ const log=execFileSync(process.execPath,["scripts/build.mjs"],{cwd,encoding:"utf8",env:{...process.env,GALLERY_CATALOGUE:f,GALLERY_MEDIA_ROOT:join(out,"media"),GALLERY_OUT:dest}});
+ assert.match(log,/remote media bytes not verified/);
+ assert.ok(!existsSync(join(dest,"media",key)));
+ const first=demo.collections[0].variants[0].assets.find(a=>a.objectKey!==key);
+ assert.ok(existsSync(join(dest,"media",first.objectKey)));
+ for(const base of ["./src/","./meme/nested/","./about/","./Src./","./catalogue.json/","./con/"]){const x=structuredClone(c);x.mediaBaseUrl=base;assert.throws(()=>validate(x));}
+ for(const key of ["a/con.png","a/b./c.png","a/aux.png"]){const x=structuredClone(c);x.collections[0].variants[0].assets[0].objectKey=key;assert.throws(()=>validate(x));}
+ const x=structuredClone(c);x.collections[0].id="nul";assert.throws(()=>validate(x));
+});
+test("synthetic fixture follows alternate local base",()=>{
+ const dest=join(temp,"alternate-fixture");
+ execFileSync(process.execPath,["scripts/build.mjs"],{cwd,env:{...process.env,MEDIA_BASE:"./public/derivatives/",GALLERY_OUT:dest}});
+ const fixture=JSON.parse(readFileSync(join(dest,"catalogue.json")));
+ assert.ok(existsSync(join(dest,"public/derivatives",fixture.collections[0].variants[0].poster)));
+});
 test.after(()=>rmSync(temp,{recursive:true,force:true}));

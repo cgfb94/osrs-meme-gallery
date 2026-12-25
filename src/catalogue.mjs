@@ -1,20 +1,27 @@
 const idPattern=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const objectPattern=/^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/;
 const fail = m => { throw Error(m); };
+const portableSegment=s=>s!=="."&&s!==".."&&s.length<=255&&!s.endsWith(".")&&!/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(s);
 export function validKey(key) {
-  return typeof key==="string" && objectPattern.test(key) && key.split("/").every(s=>s!=="."&&s!=="..");
+  return typeof key==="string" && key.length<=1024 && objectPattern.test(key) && key.split("/").every(portableSegment);
+}
+export function localMediaFolder(base) {
+  if(typeof base!=="string"||!/^\.\/[A-Za-z0-9_./-]+\/$/.test(base)||!validKey(base.slice(2,-1)))fail("Local media base must be ./path/");
+  const folder=base.slice(2,-1);
+  // Site routes, frontend scripts and root metadata are not valid media directories.
+  if(["src","meme","about","copyright","index.html","catalogue.json","sitemap.xml",".nojekyll"].includes(folder.split("/")[0].toLowerCase()))fail("Local media base overlaps generated site files");
+  return folder;
 }
 export function mediaUrl(base,key,root="./",override) {
   if(!validKey(key)) fail("Unsafe object key: "+key);
   if (typeof base!=="string")fail("Media base must be a string");
   if (override!==undefined) {if(typeof override!=="string"||!override.trim())fail("Invalid media override");const u=new URL(override); if(u.protocol!=="https:"||u.username||u.password)fail("Override must be HTTPS"); return u.href;}
   if (/^https:\/\//.test(base)) { const u=new URL(base);if(u.username||u.password||u.search||u.hash)fail("Invalid media base");return new URL(key,u.href.replace(/\/?$/,"/")).href; }
-  if (!/^\.\/[A-Za-z0-9_./-]+\/$/.test(base)||!validKey(base.slice(2,-1)))fail("Local media base must be ./path/");
-  return root+base.slice(2)+key;
+  return root+localMediaFolder(base)+"/"+key;
 }
 const str=(x,label)=>{if(typeof x!=="string"||!x.trim())fail("Missing "+label);};
 const strings=(x,label)=>{if(x!==undefined&&(!Array.isArray(x)||x.some(v=>typeof v!=="string")))fail("Invalid "+label);};
-function ids(rows,label){const seen=new Set();if(!Array.isArray(rows)||!rows.length)fail("Missing "+label);for(const r of rows){if(!r||typeof r.id!=="string"||!idPattern.test(r.id)||seen.has(r.id))fail("Invalid/duplicate "+label+" ID: "+r.id);seen.add(r.id);}}
+function ids(rows,label){const seen=new Set();if(!Array.isArray(rows)||!rows.length)fail("Missing "+label);for(const r of rows){if(!r||typeof r.id!=="string"||!idPattern.test(r.id)||!portableSegment(r.id)||seen.has(r.id))fail("Invalid/duplicate "+label+" ID: "+r.id);seen.add(r.id);}}
 const keys=(o,allowed,label)=>{if(!o||typeof o!=="object"||Array.isArray(o))fail("Invalid "+label);for(const k of Object.keys(o))if(!allowed.split(" ").includes(k))fail("Unexpected "+label+" field: "+k);};
 export function safeSourceUrl(value){
  if(typeof value!=="string"||!value.trim())fail("Source URL missing");
