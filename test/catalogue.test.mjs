@@ -18,13 +18,14 @@ test("about and copyright pages are separate; synthetic pages do not claim Jagex
 });
 test("simulated game-derived catalogue generates policy attribution per media page, escaped collection credits, and contact",()=>{
  const demo=structuredClone(c);demo.synthetic=false;demo.collections[0].gameDerived=true;demo.collections[0].credits={originalMeme:"Example <script>alert(1)</script>",creator:"Synthetic reference",source:"Example source",sourceUrl:"https://example.org/source",gameAttribution:"Simulated test only",thirdPartyLicences:["Not a real media licence"],restrictions:["No circulation"],productionCredits:["Test credit"]};
+ demo.collections[0].variants[0].attribution=["Variant artist <credit>"];
  const f=join(temp,"simulated-catalogue.json"), dest=join(temp,"rights-test");writeFileSync(f,JSON.stringify(demo));
  execFileSync(process.execPath,["scripts/build.mjs"],{cwd,env:{...process.env,GALLERY_CATALOGUE:f,GALLERY_MEDIA_ROOT:join(out,"media"),GALLERY_OUT:dest,COPYRIGHT_CONTACT_URL:"https://example.org/private-form"}});
  const notice="Created using intellectual property belonging to Jagex Limited under the terms of Jagex's Fan Content Policy. This content is not endorsed by or affiliated with Jagex.";
  for(const path of ["index.html","meme/coffin-dance/index.html","meme/coffin-dance/barrows-brothers/index.html","meme/coffin-dance/assorted-ironmen/index.html","meme/confused-travolta/index.html","meme/confused-travolta/questioning/index.html"]){
  const text=readFileSync(join(dest,path),"utf8");assert.ok(text.includes(notice),path);assert.match(text,/class="rights-notice"/);
  }
- const detail=readFileSync(join(dest,"meme/coffin-dance/barrows-brothers/index.html"),"utf8");assert.match(detail,/Example &lt;script&gt;/);assert.doesNotMatch(detail,/<script>alert\(1\)<\/script>/);assert.match(detail,/https:\/\/example.org\/source/);
+ const detail=readFileSync(join(dest,"meme/coffin-dance/barrows-brothers/index.html"),"utf8");assert.match(detail,/Example &lt;script&gt;/);assert.match(detail,/Variant artist &lt;credit&gt;/);assert.doesNotMatch(detail,/<script>alert\(1\)<\/script>/);assert.match(detail,/https:\/\/example.org\/source/);
  assert.match(readFileSync(join(dest,"copyright/index.html"),"utf8"),/https:\/\/example.org\/private-form/);
  for(const unsafe of ["javascript:alert(1)","https://user:pass@example.org/","file:///tmp/private","/local"]){const bad=structuredClone(demo);bad.collections[0].credits.sourceUrl=unsafe;assert.throws(()=>validate(bad));}
  const bad=structuredClone(demo);bad.collections[0].credits.privatePath="/private/path";assert.throws(()=>validate(bad));const manifest=join(temp,"simulated-rights-manifest.json");const m={publicationApproved:true,selected:demo.collections.flatMap(g=>g.variants.map(v=>g.id+"/"+v.id)),catalogue:demo};writeFileSync(manifest,JSON.stringify(m));const args=["scripts/stage.mjs",manifest,join(out,"media"),join(temp,"rights-stage")];assert.throws(()=>execFileSync(process.execPath,args,{cwd,stdio:"pipe"}));m.rightsReviewed=true;writeFileSync(manifest,JSON.stringify(m));execFileSync(process.execPath,args,{cwd});
@@ -126,5 +127,30 @@ test("synthetic fixture follows alternate local base",()=>{
  execFileSync(process.execPath,["scripts/build.mjs"],{cwd,env:{...process.env,MEDIA_BASE:"./public/derivatives/",GALLERY_OUT:dest}});
  const fixture=JSON.parse(readFileSync(join(dest,"catalogue.json")));
  assert.ok(existsSync(join(dest,"public/derivatives",fixture.collections[0].variants[0].poster)));
+});
+test("private metadata paths and credential-bearing URLs are rejected before publication staging",()=>{
+ const changes=[
+  x=>x.collections[0].variants[0].provenance=["/home/example/private-output.png"],
+  x=>x.collections[0].variants[0].provenance=["Source: renders/tasks/example/production/file.png"],
+  x=>x.collections[0].variants[0].description="Private path C:\\Users\\example\\render.png",
+  x=>x.collections[0].credits={source:"file:///private/source.png"},
+  x=>x.collections[0].variants[0].posterUrl="https://example.org/poster.png?X-Amz-Signature=test",
+  x=>x.collections[0].variants[0].assets[0].url="https://example.org/image.png?access_token=test",
+  x=>x.collections[0].credits={sourceUrl:"https://example.org/reference#access_token=test"}
+ ];
+ for(const change of changes){const x=structuredClone(c);change(x);assert.throws(()=>validate(x));}
+ const privateCatalogue=structuredClone(c);changes[0](privateCatalogue);
+ const manifest=join(temp,"privacy-unsafe-manifest.json"),stage=join(temp,"privacy-unsafe-stage");
+ writeFileSync(manifest,JSON.stringify({publicationApproved:true,selected:privateCatalogue.collections.flatMap(g=>g.variants.map(v=>g.id+"/"+v.id)),catalogue:privateCatalogue}));
+ assert.throws(()=>execFileSync(process.execPath,["scripts/stage.mjs",manifest,join(out,"media"),stage,"--write"],{cwd,stdio:"pipe"}),/Private-looking path/);
+ assert.ok(!existsSync(stage));
+ const badCatalogue=join(temp,"privacy-bad-catalogue.json"),dest=join(temp,"privacy-bad-build");
+ writeFileSync(badCatalogue,JSON.stringify(privateCatalogue));
+ assert.throws(()=>execFileSync(process.execPath,["scripts/build.mjs"],{cwd,stdio:"pipe",env:{...process.env,GALLERY_CATALOGUE:badCatalogue,GALLERY_MEDIA_ROOT:join(out,"media"),GALLERY_OUT:dest}}),/Private-looking path/);
+ assert.ok(!existsSync(dest));
+ const x=structuredClone(c);x.collections[0].credits={sourceUrl:"https://example.org/watch?v=example#reference"};
+ x.collections[0].variants[0].provenance=["Rendered locally using approved source models"];
+ x.collections[0].variants[0].assets[0].url="https://example.org/media.png?v=1";
+ assert.doesNotThrow(()=>validate(x));
 });
 test.after(()=>rmSync(temp,{recursive:true,force:true}));

@@ -1,6 +1,18 @@
 const idPattern=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const objectPattern=/^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/;
 const fail = m => { throw Error(m); };
+// This catches clear local/private locators and common signed-access tokens.
+// It is a guard against accidental disclosure, not proof that all text or URLs are public.
+const privatePath=/(?:^|[\s("'=])(?:file:\/{1,3}|[a-z]:[\\/]|\\\\|\/(?:home|users|workspace|tmp|private|mnt|var\/tmp)\/|renders[\\/]tasks[\\/]|projects[\\/][a-z0-9-]+[\\/](?:references|choreography|appearances|production|exports)[\\/]|\.runelite[\\/])/i;
+const credentialQuery=/^(?:access[_-]?token|refresh[_-]?token|token|auth|authorization|signature|sig|x-amz-.*|x-goog-.*|key-pair-id|api[_-]?key|credential|secret|password|session|policy|expires)$/i;
+function publicText(value,label){
+ if(privatePath.test(value)||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value))fail("Private-looking path or unsafe characters in "+label);
+}
+function publicUrl(u){
+ const keys=[...u.searchParams.keys(),...new URLSearchParams(u.hash.slice(1)).keys()];
+ if(keys.some(k=>credentialQuery.test(k)))fail("Credential-bearing or expiring URL is not public catalogue metadata");
+ return u.href;
+}
 const portableSegment=s=>s!=="."&&s!==".."&&s.length<=255&&!s.endsWith(".")&&!/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(s);
 export function validKey(key) {
   return typeof key==="string" && key.length<=1024 && objectPattern.test(key) && key.split("/").every(portableSegment);
@@ -14,20 +26,21 @@ export function localMediaFolder(base) {
 }
 export function mediaUrl(base,key,root="./",override) {
   if(!validKey(key)) fail("Unsafe object key: "+key);
+  publicText(key,"object key");
   if (typeof base!=="string")fail("Media base must be a string");
-  if (override!==undefined) {if(typeof override!=="string"||!override.trim())fail("Invalid media override");const u=new URL(override); if(u.protocol!=="https:"||u.username||u.password)fail("Override must be HTTPS"); return u.href;}
+  if (override!==undefined) {if(typeof override!=="string"||!override.trim())fail("Invalid media override");const u=new URL(override); if(u.protocol!=="https:"||u.username||u.password)fail("Override must be HTTPS"); return publicUrl(u);}
   if (/^https:\/\//.test(base)) { const u=new URL(base);if(u.username||u.password||u.search||u.hash)fail("Invalid media base");return new URL(key,u.href.replace(/\/?$/,"/")).href; }
   return root+localMediaFolder(base)+"/"+key;
 }
-const str=(x,label)=>{if(typeof x!=="string"||!x.trim())fail("Missing "+label);};
-const strings=(x,label)=>{if(x!==undefined&&(!Array.isArray(x)||x.some(v=>typeof v!=="string")))fail("Invalid "+label);};
+const str=(x,label)=>{if(typeof x!=="string"||!x.trim())fail("Missing "+label);publicText(x,label);};
+const strings=(x,label)=>{if(x!==undefined){if(!Array.isArray(x)||x.some(v=>typeof v!=="string"))fail("Invalid "+label);for(const v of x)publicText(v,label);}};
 function ids(rows,label){const seen=new Set();if(!Array.isArray(rows)||!rows.length)fail("Missing "+label);for(const r of rows){if(!r||typeof r.id!=="string"||!idPattern.test(r.id)||!portableSegment(r.id)||seen.has(r.id))fail("Invalid/duplicate "+label+" ID: "+r.id);seen.add(r.id);}}
 const keys=(o,allowed,label)=>{if(!o||typeof o!=="object"||Array.isArray(o))fail("Invalid "+label);for(const k of Object.keys(o))if(!allowed.split(" ").includes(k))fail("Unexpected "+label+" field: "+k);};
 export function safeSourceUrl(value){
  if(typeof value!=="string"||!value.trim())fail("Source URL missing");
  let u;try{u=new URL(value);}catch{fail("Invalid source URL");}
  if(u.protocol!=="https:"||u.username||u.password)fail("Source URL must be public HTTPS");
- return u.href;
+ return publicUrl(u);
 }
 export function isGameDerived(c,g){return c.synthetic!==true&&g.gameDerived!==false;}
 function validateCredits(credits){
