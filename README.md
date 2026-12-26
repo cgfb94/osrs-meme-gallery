@@ -1,4 +1,6 @@
 # OSRS Meme Gallery
+
+[Documentation index](docs/README.md) · [Catalogue and usage](docs/user/catalogue-and-usage.md) · [Build and publication](docs/developer/build-and-publication.md)
 A dependency-free, static catalogue MVP. This repository contains **only abstract synthetic demonstration media**, not RuneScape assets or approved productions. No GitHub Pages deployment or CI is configured. Unofficial fan project.
  
 ## Run locally
