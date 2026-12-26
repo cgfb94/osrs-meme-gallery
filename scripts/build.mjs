@@ -4,6 +4,10 @@ import {fixture} from "./fixture.mjs";
 import {mediaRoot,newOutput,collectMedia,copyVerified,verifyStageReceipt} from "./media-integrity.mjs";
 import {validate,mediaUrl,localMediaFolder,route,flatten,isGameDerived,safeSourceUrl} from "../src/catalogue.mjs";
 const provided=process.env.GALLERY_CATALOGUE;
+// An explicitly requested receipt is a required local integrity check, even
+// when every public delivery URL is remote. Never silently ignore it.
+if(process.env.GALLERY_STAGE_RECEIPT&&(!provided||!process.env.GALLERY_MEDIA_ROOT))
+ throw Error("GALLERY_STAGE_RECEIPT requires GALLERY_CATALOGUE and GALLERY_MEDIA_ROOT");
 const root=process.env.GALLERY_MEDIA_ROOT?mediaRoot(process.env.GALLERY_MEDIA_ROOT):null;
 const out=newOutput(process.env.GALLERY_OUT||"dist",root);
 let c,files,stagingReceiptChecked=false;

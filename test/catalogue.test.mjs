@@ -106,6 +106,25 @@ test("remote media delivery is not verified by local staging and does not duplic
  assert.ok(!existsSync(join(dest,"media")));
  assert.match(readFileSync(join(dest,"index.html"),"utf8"),/https:\/\/media.example.org\//);
 });
+test("explicit staging receipt cannot be silently ignored on a remote or fixture build",()=>{
+ const manifest=join(temp,"explicit-receipt-manifest.json"),stage=join(temp,"explicit-receipt-stage");
+ writeFileSync(manifest,JSON.stringify({publicationApproved:true,selected:c.collections.flatMap(g=>g.variants.map(v=>g.id+"/"+v.id)),catalogue:c}));
+ execFileSync(process.execPath,["scripts/stage.mjs",manifest,join(out,"media"),stage,"--write"],{cwd});
+ const receipt=join(stage,"staging-receipt.json"),catalogue=join(stage,"catalogue.json"),source=join(stage,"media");
+ const env={...process.env,GALLERY_CATALOGUE:catalogue,GALLERY_MEDIA_ROOT:"",GALLERY_STAGE_RECEIPT:receipt,MEDIA_BASE:"https://media.example.org/"};
+ for(const [name,changes] of [["remote-without-root",{}],["fixture-with-receipt",{GALLERY_CATALOGUE:"",GALLERY_MEDIA_ROOT:source}]]){
+   const dest=join(temp,name);
+   assert.throws(()=>execFileSync(process.execPath,["scripts/build.mjs"],{cwd,stdio:"pipe",env:{...env,...changes,GALLERY_OUT:dest}}),/GALLERY_STAGE_RECEIPT requires GALLERY_CATALOGUE and GALLERY_MEDIA_ROOT/);
+   assert.ok(!existsSync(dest));
+ }
+ const unchecked=join(temp,"remote-without-receipt");
+ const log=execFileSync(process.execPath,["scripts/build.mjs"],{cwd,encoding:"utf8",env:{...env,GALLERY_STAGE_RECEIPT:"",GALLERY_OUT:unchecked}});
+ assert.match(log,/remote media bytes not verified/);assert.doesNotMatch(log,/staging receipt matched/);
+ const checked=join(temp,"remote-with-explicit-receipt");
+ const checkedLog=execFileSync(process.execPath,["scripts/build.mjs"],{cwd,encoding:"utf8",env:{...env,GALLERY_MEDIA_ROOT:source,GALLERY_OUT:checked}});
+ assert.match(checkedLog,/local staging receipt matched; remote media bytes not verified/);
+ assert.ok(!existsSync(join(checked,"media")));
+});
 test("mixed delivery copies only locally referenced files and validates reserved paths",()=>{
  const demo=structuredClone(c);const key=demo.collections[0].variants[0].assets.find(a=>a.format==="gif").objectKey;
  for(const g of demo.collections)for(const v of g.variants){
