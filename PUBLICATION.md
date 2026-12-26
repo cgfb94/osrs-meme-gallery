@@ -47,8 +47,10 @@ tests and the eight-page synthetic build passed.
 A poster has no separate declared asset format or checksum in catalogue v1.
 Require its object key to end in PNG, JPEG or WebP; arbitrary documents,
 scripts, SVG and timed GIF/MP4 media must not be copied into a public site
-through this field. The local receipt still pins poster bytes. An allowed
-extension is not image decoding or a MIME guarantee; verify actual static
-image contents and the serving origin's content type as part of publication
-review. Remote URL overrides may be extensionless, so this check validates
+through this field. The local receipt still pins poster bytes. Local staging and copying also check PNG, JPEG and WebP file signatures
+while streaming hashes, rejecting obvious non-image files disguised by an
+image extension. A signature is not complete image decoding, metadata
+scrubbing, or a MIME guarantee; verify actual static image contents,
+embedded metadata and the serving origin's content type as part of
+publication review. Remote URL overrides may be extensionless, so this check validates
 the portable source key rather than assuming a URL determines its contents.

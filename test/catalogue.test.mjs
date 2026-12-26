@@ -77,7 +77,7 @@ test("stage refuses symlink output parents inside input and dry run returns exac
 
 test("streamed proof copies multi-chunk bytes and catches change after preflight",async()=>{
  const source=join(temp,"large-byte-fixture");cpSync(join(out,"media"),source,{recursive:true});
- const demo=structuredClone(c),asset=demo.collections[0].variants[0].assets[0],key=asset.objectKey;
+ const demo=structuredClone(c),asset=demo.collections[0].variants[0].assets.find(a=>a.format==="gif"),key=asset.objectKey;
  // Test-only bytes, not claimed to be a valid image/video.
  const bytes=Buffer.alloc(220000);for(let i=0;i<bytes.length;i++)bytes[i]=i%251;
  writeFileSync(join(source,key),bytes);
@@ -191,7 +191,7 @@ test("locally proved poster bytes cannot contradict a shared remote asset delive
  const x=structuredClone(c), v=x.collections[0].variants[0], asset=v.assets.find(a=>a.format==="png");
  const source=join(temp,"poster-delivery-proof");cpSync(join(out,"media"),source,{recursive:true});
  v.poster="demo/other-poster.png";
- writeFileSync(join(source,v.poster),Buffer.from("synthetic distinct poster bytes for identity check only"));
+ writeFileSync(join(source,v.poster),Buffer.concat([readFileSync(join(source,asset.objectKey)),Buffer.from("synthetic distinct bytes for identity check only")]));
  v.posterUrl="https://media.example.org/reused.png#poster";
  asset.url="https://media.example.org/reused.png#asset";
  assert.doesNotThrow(()=>validate(x),"poster lacks declared checksum until local proof");
@@ -217,6 +217,36 @@ test("untyped posters cannot stage arbitrary static-site files",()=>{
  }
  for(const key of ["demo/still.png","demo/still.jpeg","demo/still.jpg","demo/still.webp"]){
    v.poster=key;assert.doesNotThrow(()=>validate(demo));
+ }
+});
+test("local stage and build reject a renamed non-image poster before copying",()=>{
+ const source=join(temp,"poster-signature-media");cpSync(join(out,"media"),source,{recursive:true});
+ const demo=structuredClone(c),v=demo.collections[0].variants[0];
+ v.poster="demo/renamed-private-note.png";
+ writeFileSync(join(source,v.poster),"<html>not an image; synthetic confidential note</html>");
+ const manifest=join(temp,"poster-signature-manifest.json"),stage=join(temp,"poster-signature-stage");
+ writeFileSync(manifest,JSON.stringify({publicationApproved:true,selected:demo.collections.flatMap(g=>g.variants.map(v=>g.id+"/"+v.id)),catalogue:demo}));
+ assert.throws(()=>execFileSync(process.execPath,["scripts/stage.mjs",manifest,source,stage,"--write"],{cwd,stdio:"pipe"}),/Static image signature mismatch/);
+ assert.ok(!existsSync(stage));
+ const path=join(temp,"poster-signature-catalogue.json"),dest=join(temp,"poster-signature-build");
+ writeFileSync(path,JSON.stringify(demo));
+ assert.throws(()=>execFileSync(process.execPath,["scripts/build.mjs"],{cwd,stdio:"pipe",env:{...process.env,GALLERY_CATALOGUE:path,GALLERY_MEDIA_ROOT:source,GALLERY_OUT:dest}}),/Static image signature mismatch/);
+ assert.ok(!existsSync(dest));
+});
+test("local static signature preflight supports JPEG and WebP and rejects a wrong extension",async()=>{
+ const source=join(temp,"alternate-static-media");cpSync(join(out,"media"),source,{recursive:true});
+ const demo=structuredClone(c),v=demo.collections[0].variants[0],root=mediaRoot(source);
+ // Real 2×2 single-colour synthetic image encodings, no game assets.
+ for(const [ext,encoded] of [
+  ["jpeg","/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAACAAIDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDhaKKK7ziP/9k="],
+  ["webp","UklGRjIAAABXRUJQVlA4ICYAAACQAQCdASoCAAIAAUAmJQBOl0AAjNAA/vUnX27F26rfXwBTxIAAAA=="]
+ ]){
+  v.poster="demo/alternate."+ext;
+  const bytes=Buffer.from(encoded,"base64");writeFileSync(join(source,v.poster),bytes);
+  const records=await collectMedia(demo,root);
+  assert.equal(records.get(v.poster).sha256,createHash("sha256").update(bytes).digest("hex"));
+  v.poster="demo/alternate.png";writeFileSync(join(source,v.poster),bytes);
+  await assert.rejects(collectMedia(demo,root),/Static image signature mismatch/);
  }
 });
 test.after(()=>rmSync(temp,{recursive:true,force:true}));
