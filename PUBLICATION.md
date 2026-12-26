@@ -8,9 +8,10 @@ This checklist is for the gallery owner; no real media is published by this repo
 - [ ] Keep the initial gallery non-commercial; sections 5.4 and 6.1.8 restrict commercial exploitation involving generative AI. No Jagex approval is implied. Resolve any uncertain policy scope with appropriate rights review or clarification before release; do not contact Jagex without owner authorization.
 - [ ] Identify and review original meme references, sources, known creators and third-party rights. Record collection-specific credits, licences, restrictions and the appropriate production credits. Never impose a blanket media licence or claim ownership of underlying IP. Software licences and media rights are independent.
 - [ ] Review every chosen variant visually; explicitly approve the specific public selection separately from creative or production approval. Set `publicationApproved: true` and, for game-derived content, `rightsReviewed: true` only after the owner completes the actual review. Those flags record an assertion, not legal verification.
-- [ ] Use public catalogue fields only. Exclude private scenes, cache, geometry, internal project metadata, unapproved media and private paths. The v1 validator rejects undeclared fields; sanitize field values as well.
+- [ ] Use public catalogue fields only. Exclude private scenes, cache, geometry, internal project metadata, unapproved media and private paths. The v1 validator rejects undeclared fields, obvious local home/workspace/task/project paths and common signed/token URL parameters before stage or build. This is a conservative accidental-disclosure guard, not comprehensive secret detection: review all values and the complete public catalogue yourself. Do not use expiring or credential-bearing media URLs; stable public links only.
 - [ ] Run staging in dry-run mode, confirm public object keys, byte sizes, hashes and derivative formats; check that each game-derived listing/detail displays the exact section 8.1 notice visibly. Synthetic fixtures must not falsely claim Jagex derivation.
 - [ ] Confirm the About and Copyright & Usage links function and the public issue link warns users against sensitive disclosures. Configure a dedicated private contact URL only with the owner's approval; do not publish personal email or create a contact account without permission.
+- [ ] Compare the selected delivery origin's actual media bytes with each reviewed local checksum, including any external poster or asset URL override. A local staging receipt cannot prove remote delivery. Confirm portable relative keys and the exact local media folder if bundled, and do not publish duplicate stage bytes to an unrelated origin.
 - [ ] Test actual responsive layout, playback, downloadable media, CORS if relevant, accessibility, nested routes and link previews against the final site URL. Obtain explicit permission before enabling Pages, publishing anything or modifying CI/visibility.
 
 ## Optional collection credits
@@ -18,4 +19,38 @@ In catalogue v1, `collections[].credits` supports:
 ```json
 {"originalMeme":"Original reference title","creator":"Known creator","source":"Source description","sourceUrl":"https://example.org/source","gameAttribution":"Relevant game attribution","thirdPartyLicences":["Specific documented terms"],"restrictions":["Specific verified restriction"],"productionCredits":["Contributor"]}
 ```
-Omit unknown fields rather than guessing. Source URLs must be HTTPS without embedded credentials. Text is escaped. Real catalogues default to game-derived attribution; setting `gameDerived:false` on a collection is appropriate only where no game IP is used. A synthetic catalogue cannot mark a collection as game-derived. The build-time optional `COPYRIGHT_CONTACT_URL` accepts a public HTTPS entrypoint to an owner-approved private reporting channel; the default uses repository issues with a public privacy warning.
+Omit unknown fields rather than guessing. Optional variant `attribution` strings are visibly escaped and displayed on that variant's page. Variant `provenance` is machine-readable public metadata, not a private audit record; do not copy internal task paths, manifests, credentials or private project identifiers into it. Source URLs must be HTTPS without embedded credentials. Text is escaped. Real catalogues default to game-derived attribution; setting `gameDerived:false` on a collection is appropriate only where no game IP is used. A synthetic catalogue cannot mark a collection as game-derived. The build-time optional `COPYRIGHT_CONTACT_URL` accepts a public HTTPS entrypoint to an owner-approved private reporting channel; the default uses repository issues with a public privacy warning.
+
+### Cross-catalogue media identity preflight
+
+Each portable object key must identify the same declared bytes, SHA-256,
+format, dimensions, timing and transparency/caption classification
+throughout the catalogue. Exact repeated references (including different
+creative revision labels for identical bytes) remain supported. Reject
+case aliases, differently capitalised directory prefixes and file/directory
+conflicts before staging or building, so a Linux-tested catalogue cannot
+silently conflict on another target filesystem.
+
+One public delivery URL must not claim conflicting byte identities even
+when its asset keys differ. URL fragments describe client-side presentation,
+not different downloaded bytes; normalized HTTPS URLs without fragments are
+compared. Local staging/build proof also checks previously unpinned posters
+once their bytes have been hashed. This guards contradictory declarations;
+it neither fetches remote media nor certifies what an origin serves. Actual
+remote byte comparison, visual acceptance and explicit publication approval
+remain mandatory. Synthetic regressions reproduce legacy acceptance of
+conflicting hashes, remote aliases and nonportable paths; 19 offline Node
+tests and the eight-page synthetic build passed.
+
+### Static poster safety
+
+A poster has no separate declared asset format or checksum in catalogue v1.
+Require its object key to end in PNG, JPEG or WebP; arbitrary documents,
+scripts, SVG and timed GIF/MP4 media must not be copied into a public site
+through this field. The local receipt still pins poster bytes. Local staging and copying also check PNG, JPEG and WebP file signatures
+while streaming hashes, rejecting obvious non-image files disguised by an
+image extension. A signature is not complete image decoding, metadata
+scrubbing, or a MIME guarantee; verify actual static image contents,
+embedded metadata and the serving origin's content type as part of
+publication review. Remote URL overrides may be extensionless, so this check validates
+the portable source key rather than assuming a URL determines its contents.
