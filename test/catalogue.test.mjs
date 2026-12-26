@@ -201,4 +201,22 @@ test("locally proved poster bytes cannot contradict a shared remote asset delive
  assert.throws(()=>execFileSync(process.execPath,["scripts/stage.mjs",manifest,source,stage,"--write"],{cwd,stdio:"pipe"}),/Conflicting delivery identity/);
  assert.ok(!existsSync(stage));
 });
+test("untyped posters cannot stage arbitrary static-site files",()=>{
+ const source=join(temp,"poster-type-media");cpSync(join(out,"media"),source,{recursive:true});
+ const demo=structuredClone(c), v=demo.collections[0].variants[0];
+ // A mistaken poster path must not cause an HTML/JSON/script file to be
+ // copied into the final media tree merely because it can be hashed.
+ v.poster="demo/private-note.html";
+ writeFileSync(join(source,v.poster),"<html>synthetic non-media fixture</html>");
+ const path=join(temp,"poster-type-manifest.json"), stage=join(temp,"poster-type-stage");
+ writeFileSync(path,JSON.stringify({publicationApproved:true,selected:demo.collections.flatMap(g=>g.variants.map(v=>g.id+"/"+v.id)),catalogue:demo}));
+ assert.throws(()=>execFileSync(process.execPath,["scripts/stage.mjs",path,source,stage,"--write"],{cwd,stdio:"pipe"}),/Poster must use a supported static image extension/);
+ assert.ok(!existsSync(stage));
+ for(const key of ["demo/private.json","demo/active.svg","demo/script.mjs","demo/loop.mp4","demo/loop.gif"]){
+   v.poster=key;assert.throws(()=>validate(demo),/Poster must use a supported static image extension/);
+ }
+ for(const key of ["demo/still.png","demo/still.jpeg","demo/still.jpg","demo/still.webp"]){
+   v.poster=key;assert.doesNotThrow(()=>validate(demo));
+ }
+});
 test.after(()=>rmSync(temp,{recursive:true,force:true}));
