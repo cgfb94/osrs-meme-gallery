@@ -78,8 +78,11 @@ test("stage refuses symlink output parents inside input and dry run returns exac
 test("streamed proof copies multi-chunk bytes and catches change after preflight",async()=>{
  const source=join(temp,"large-byte-fixture");cpSync(join(out,"media"),source,{recursive:true});
  const demo=structuredClone(c),asset=demo.collections[0].variants[0].assets.find(a=>a.format==="gif"),key=asset.objectKey;
- // Test-only bytes, not claimed to be a valid image/video.
- const bytes=Buffer.alloc(220000);for(let i=0;i<bytes.length;i++)bytes[i]=i%251;
+ // Extend the real synthetic GIF with a large comment extension before
+ // its trailer; the output crosses multiple stream chunks.
+ const original=readFileSync(join(source,key));assert.equal(original.at(-1),0x3b);
+ const blocks=Array.from({length:900},(_,i)=>Buffer.concat([Buffer.from([250]),Buffer.alloc(250,i%251)]));
+ const bytes=Buffer.concat([original.subarray(0,-1),Buffer.from([0x21,0xfe]),...blocks,Buffer.from([0,0x3b])]);
  writeFileSync(join(source,key),bytes);
  for(const {v} of demo.collections.flatMap(g=>g.variants.map(v=>({g,v}))))for(const a of v.assets)if(a.objectKey===key){a.bytes=bytes.length;a.sha256=createHash("sha256").update(bytes).digest("hex");}
  const root=mediaRoot(source),records=await collectMedia(demo,root),dest=join(temp,"stream-copy");
@@ -268,6 +271,49 @@ test("local static signature preflight supports JPEG and WebP and rejects a wron
   await assert.rejects(collectMedia(demo,root),/Static image signature mismatch/);
  }
 });
+test("local timed media staging and building reject correctly hashed non-media and malformed headers",async()=>{
+ const source=join(temp,"timed-signature-media");cpSync(join(out,"media"),source,{recursive:true});
+ const demo=structuredClone(c), root=mediaRoot(source);
+ const validGif=readFileSync(join(out,"media/demo/loop.gif"));
+ const validMp4=readFileSync(join(out,"media/demo/loop.mp4"));
+ const invalidMp4=Buffer.from(validMp4);invalidMp4.writeUInt32BE(0xffffffff,0);
+ const zeroGif=Buffer.from(validGif);zeroGif.writeUInt16LE(0,6);
+ const invalidGif=Buffer.from(validGif);invalidGif[0]|=0x80;
+ const misalignedMp4=Buffer.from(validMp4);misalignedMp4.writeUInt32BE(31,0);
+ const extendedHeader=Buffer.alloc(16);extendedHeader.writeUInt32BE(1,0);extendedHeader.write("ftyp",4);
+ extendedHeader.writeBigUInt64BE(BigInt(validMp4.readUInt32BE(0)+8),8);
+ // Header-only extension test: this is not proof of movie/sample offsets.
+ const extendedMp4=Buffer.concat([extendedHeader,validMp4.subarray(8)]);
+ const invalidExtended=Buffer.from(extendedMp4);invalidExtended.writeBigUInt64BE(2n**63n,8);
+ function replace(format,bytes){
+  const key=demo.collections[0].variants[0].assets.find(a=>a.format===format).objectKey;
+  writeFileSync(join(source,key),bytes);
+  for(const g of demo.collections)for(const v of g.variants)for(const a of v.assets)if(a.objectKey===key){
+   a.bytes=bytes.length;a.sha256=createHash("sha256").update(bytes).digest("hex");
+  }
+ }
+ assert.ok(await collectMedia(demo,root));
+ replace("mp4",extendedMp4);assert.ok(await collectMedia(demo,root));
+ for(const [index,[format,bytes]] of [
+  ["gif",Buffer.from("synthetic private note, not media")],
+  ["mp4",Buffer.from("synthetic private note, not media")],
+  ["gif",validMp4],["mp4",validGif],
+  ["gif",validGif.subarray(0,6)],["gif",zeroGif],["gif",invalidGif],
+  ["mp4",validMp4.subarray(0,12)],["mp4",invalidMp4],
+  ["mp4",validMp4.subarray(0,32)],["mp4",misalignedMp4],["mp4",invalidExtended]
+ ].entries()){
+  replace("gif",validGif);replace("mp4",validMp4);replace(format,bytes);
+  const manifest=join(temp,"timed-signature-"+index+".json"),stage=join(temp,"timed-stage-"+index);
+  writeFileSync(manifest,JSON.stringify({publicationApproved:true,selected:demo.collections.flatMap(g=>g.variants.map(v=>g.id+"/"+v.id)),catalogue:demo}));
+  assert.throws(()=>execFileSync(process.execPath,["scripts/stage.mjs",manifest,source,stage,"--write"],{cwd,stdio:"pipe"}),/Timed media signature mismatch/);
+  assert.ok(!existsSync(stage));
+  const catalogue=join(temp,"timed-catalogue-"+index+".json"),dest=join(temp,"timed-build-"+index);
+  writeFileSync(catalogue,JSON.stringify(demo));
+  assert.throws(()=>execFileSync(process.execPath,["scripts/build.mjs"],{cwd,stdio:"pipe",env:{...process.env,GALLERY_CATALOGUE:catalogue,GALLERY_MEDIA_ROOT:source,GALLERY_OUT:dest}}),/Timed media signature mismatch/);
+  assert.ok(!existsSync(dest));
+ }
+});
+
 test("private and localhost endpoints cannot enter remote public metadata",()=>{
  const bad=["localhost","localhost.","a.localhost","127.1","0x7f000001","0.0.0.0",
   "10.1.2.3","100.64.0.1","169.254.169.254","172.16.0.1","172.31.0.1","192.168.0.1",

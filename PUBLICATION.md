@@ -58,6 +58,28 @@ embedded metadata and the serving origin's content type as part of
 publication review. Remote URL overrides may be extensionless, so this check validates
 the portable source key rather than assuming a URL determines its contents.
 
+### Timed media safety
+
+The same streaming local preflight rejects obvious non-media or wrong-format
+files disguised as GIF/MP4 even when their declared byte count and SHA-256
+match. GIF requires an exact GIF87a/GIF89a signature and a non-zero logical
+screen; the supported web MP4 delivery convention starts with an ISO BMFF
+file-type (`ftyp`) box with a structurally plausible length (including
+extended length), leaving room for subsequent boxes. This deliberately
+supports the normal FFmpeg-produced gallery files, not arbitrary MOV/MP4
+layouts without an initial file-type box. See [W3C ISO BMFF
+initialization segments](https://www.w3.org/TR/2024/NOTE-mse-byte-stream-format-isobmff-20240723/).
+Only the first streaming chunk and actual file length are consulted; full
+hash and file-change checks remain unchanged.
+
+These format checks do not decode frames or prove that a file is safe,
+contains the declared codec, has correct duration, dimensions or metadata,
+or meets its rights conditions. Verify playback and decoded media, inspect
+embedded metadata and content types, and check actual remote bytes before
+publication. The source-only regression exercises valid synthetic GIF/MP4,
+wrong-format files, malformed/truncated headers and correctly hashed
+non-media through both stage and build, without copying them to output.
+
 ## Withdrawal and correction procedure
 
 - Record the affected collection/variant and exact public keys/URLs. Distinguish a request about one variant from one about shared asset bytes: for the latter, identify all references before editing. Keep private originals and approval evidence separate.

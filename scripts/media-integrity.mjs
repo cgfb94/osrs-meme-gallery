@@ -34,15 +34,33 @@ function sourcePath(root,key) {
   if(!within(root,file)||!statSync(file).isFile())throw Error("File outside media root or not regular: "+key);
   return file;
 }
-// Cheap signature guard for static media. This is not a full decoder,
-// metadata scrubber or proof that the entire file is safe to publish.
-function checkStaticSignature(key,chunk){
+// Cheap signature guard for supported local delivery files, not full
+// decoding, metadata scrubbing or proof that the file is safe to publish.
+function checkMediaSignature(key,chunk,size){
   const ext=key.split(".").at(-1).toLowerCase();
   let valid=true;
   if(ext==="png")valid=chunk.length>=16&&chunk.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))&&chunk.readUInt32BE(8)===13&&chunk.toString("ascii",12,16)==="IHDR";
   if(ext==="jpeg"||ext==="jpg")valid=chunk.length>=3&&chunk[0]===255&&chunk[1]===216&&chunk[2]===255;
   if(ext==="webp")valid=chunk.length>=16&&chunk.toString("ascii",0,4)==="RIFF"&&chunk.toString("ascii",8,12)==="WEBP"&&["VP8 ","VP8L","VP8X"].includes(chunk.toString("ascii",12,16));
-  if(!valid)throw Error("Static image signature mismatch: "+key);
+  if(ext==="gif"){
+    valid=chunk.length>=14&&["GIF87a","GIF89a"].includes(chunk.toString("latin1",0,6))&&
+      chunk.readUInt16LE(6)>0&&chunk.readUInt16LE(8)>0;
+  }
+  if(ext==="mp4"){
+    // The supported web-delivery MP4 convention starts with a bounded
+    // ISO BMFF file-type box. Check lengths, including extended-size boxes,
+    // without interpreting codec, tracks or the rest of the container.
+    valid=false;
+    if(chunk.length>=16&&chunk.toString("latin1",4,8)==="ftyp"){
+      const shortSize=chunk.readUInt32BE(0),extended=shortSize===1;
+      if(!extended||chunk.length>=24){
+        const boxSize=extended?chunk.readBigUInt64BE(8):BigInt(shortSize);
+        const minimum=extended?24n:16n;
+        valid=boxSize>=minimum&&(boxSize-minimum)%4n===0n&&boxSize+8n<=size;
+      }
+    }
+  }
+  if(!valid)throw Error((ext==="gif"||ext==="mp4"?"Timed media":"Static image")+" signature mismatch: "+key);
 }
 const sameStat=(a,b)=>a.dev===b.dev&&a.ino===b.ino&&a.size===b.size&&a.mtimeNs===b.mtimeNs&&a.ctimeNs===b.ctimeNs;
 async function inspect(root,key,copyTo) {
@@ -53,7 +71,7 @@ async function inspect(root,key,copyTo) {
     if(!before.isFile()||before.size<1n||before.size>BigInt(Number.MAX_SAFE_INTEGER))throw Error("Invalid media size: "+key);
     if(copyTo)output=await open(copyTo,"wx");
     for await(const chunk of input.createReadStream({autoClose:false})){
-      if(bytes===0)checkStaticSignature(key,chunk);
+      if(bytes===0)checkMediaSignature(key,chunk,before.size);
       bytes+=chunk.length;
       if(bytes>Number(before.size))throw Error("Media changed while reading: "+key);
       hash.update(chunk);
