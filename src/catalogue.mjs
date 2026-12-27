@@ -8,7 +8,33 @@ const credentialQuery=/^(?:access[_-]?token|refresh[_-]?token|token|auth|authori
 function publicText(value,label){
  if(privatePath.test(value)||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value))fail("Private-looking path or unsafe characters in "+label);
 }
+// WHATWG URL normalises alternate IPv4 spellings and compresses IPv6.
+ // Reject obvious local/special-use literals, not hostnames via DNS. This is
+ // a conservative publication guard, not a public reachability guarantee.
+function nonPublicIPv4(a,b,c){
+ return a===0||a===10||a===127||(a===100&&b>=64&&b<=127)||
+  (a===169&&b===254)||(a===172&&b>=16&&b<=31)||(a===192&&b===168)||
+  (a===192&&b===0&&c===2)||(a===198&&(b===18||b===19))||
+  (a===198&&b===51&&c===100)||(a===203&&b===0&&c===113)||a>=224;
+}
+function nonPublicHost(hostname){
+ const host=hostname.toLowerCase().replace(/\.$/,"");
+ if(host==="localhost"||host.endsWith(".localhost"))return true;
+ if(/^\d+\.\d+\.\d+\.\d+$/.test(host))return nonPublicIPv4(...host.split(".").map(Number));
+ if(!host.startsWith("["))return false;
+ const v6=host.slice(1,-1);
+ const mapped=/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(v6);
+ if(mapped){
+  const hi=parseInt(mapped[1],16),lo=parseInt(mapped[2],16);
+  return nonPublicIPv4(hi>>>8,hi&255,lo>>>8);
+ }
+ if(v6.startsWith("::"))return true;
+ const first=parseInt(v6.split(":")[0],16);
+ return (first&0xfe00)===0xfc00||(first&0xffc0)===0xfe80||
+  (first&0xff00)===0xff00||v6.startsWith("2001:db8:");
+}
 function publicUrl(u){
+ if(nonPublicHost(u.hostname))fail("Non-public literal or localhost URL is not public catalogue metadata");
  const keys=[...u.searchParams.keys(),...new URLSearchParams(u.hash.slice(1)).keys()];
  if(keys.some(k=>credentialQuery.test(k)))fail("Credential-bearing or expiring URL is not public catalogue metadata");
  return u.href;
@@ -29,7 +55,7 @@ export function mediaUrl(base,key,root="./",override) {
   publicText(key,"object key");
   if (typeof base!=="string")fail("Media base must be a string");
   if (override!==undefined) {if(typeof override!=="string"||!override.trim())fail("Invalid media override");const u=new URL(override); if(u.protocol!=="https:"||u.username||u.password)fail("Override must be HTTPS"); return publicUrl(u);}
-  if (/^https:\/\//.test(base)) { const u=new URL(base);if(u.username||u.password||u.search||u.hash)fail("Invalid media base");return new URL(key,u.href.replace(/\/?$/,"/")).href; }
+  if (/^https:\/\//.test(base)) { const u=new URL(base);if(u.username||u.password||u.search||u.hash)fail("Invalid media base");return new URL(key,publicUrl(u).replace(/\/?$/,"/")).href; }
   return root+localMediaFolder(base)+"/"+key;
 }
 const str=(x,label)=>{if(typeof x!=="string"||!x.trim())fail("Missing "+label);publicText(x,label);};

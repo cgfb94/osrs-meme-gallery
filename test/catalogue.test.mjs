@@ -268,4 +268,26 @@ test("local static signature preflight supports JPEG and WebP and rejects a wron
   await assert.rejects(collectMedia(demo,root),/Static image signature mismatch/);
  }
 });
+test("private and localhost endpoints cannot enter remote public metadata",()=>{
+ const bad=["localhost","localhost.","a.localhost","127.1","0x7f000001","0.0.0.0",
+  "10.1.2.3","100.64.0.1","169.254.169.254","172.16.0.1","172.31.0.1","192.168.0.1",
+  "[::]","[::1]","[fc00::1]","[fd00::1]","[fe80::1]","[ff02::1]","[::ffff:192.168.1.2]",
+  "[::192.0.2.1]","192.0.2.1","198.51.100.2","203.0.113.1","[2001:db8::1]"];
+ for(const host of bad){
+  const url="https://"+host+"/";
+  for(const change of [x=>x.mediaBaseUrl=url,x=>x.collections[0].variants[0].posterUrl=url+"p.png",
+   x=>x.collections[0].variants[0].assets[0].url=url+"p.png",
+   x=>x.collections[0].credits={sourceUrl:url}]){
+   const x=structuredClone(c);change(x);assert.throws(()=>validate(x),/Non-public literal or localhost/);
+  }
+ }
+ for(const host of ["example.org","example.localhost.com","8.8.8.8","172.32.0.1","[2606:4700::1111]","[::ffff:8.8.8.8]"])
+  assert.equal(mediaUrl("https://"+host+"/","x.png"),new URL("x.png","https://"+host+"/").href);
+ assert.equal(mediaUrl("./media/","x.png","../../"),"../../media/x.png");
+ for(const [name,env] of [["site",{SITE_URL:"https://localhost/"}],["contact",{COPYRIGHT_CONTACT_URL:"https://[::1]/"}],["base",{MEDIA_BASE:"https://127.0.0.1/"}]]){
+  const dest=join(temp,"non-public-"+name);
+  assert.throws(()=>execFileSync(process.execPath,["scripts/build.mjs"],{cwd,stdio:"pipe",env:{...process.env,GALLERY_OUT:dest,...env}}),/Non-public literal or localhost/);
+  assert.ok(!existsSync(dest));
+ }
+});
 test.after(()=>rmSync(temp,{recursive:true,force:true}));

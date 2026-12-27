@@ -29,7 +29,9 @@ if(provided){
 }
 const site=process.env.SITE_URL?new URL(process.env.SITE_URL):null;
 if(site&&(site.protocol!=="https:"||site.username||site.password||site.search||site.hash))throw Error("SITE_URL must be public HTTPS without credentials, query or fragment");
-if(site)site.pathname=site.pathname.replace(/\/?$/,"/");
+if(site){safeSourceUrl(site.href);site.pathname=site.pathname.replace(/\/?$/,"/");}
+const contact=process.env.COPYRIGHT_CONTACT_URL?safeSourceUrl(process.env.COPYRIGHT_CONTACT_URL):null;
+if(process.env.MEDIA_BASE)mediaUrl(process.env.MEDIA_BASE,"test.png");
 mkdirSync(dirname(out),{recursive:true});mkdirSync(out);mkdirSync(join(out,"src"));
 if(!provided)c=validate(fixture(out,process.env.MEDIA_BASE));
 const localKeys=new Set();let remoteDelivery=false;
@@ -50,7 +52,6 @@ const link=(g,v)=>route(g,v);
 const card=({g,v},root)=>`<a class="card" href="${root+link(g,v)}"><img src="${esc(mediaUrl(c.mediaBaseUrl,v.poster,root,v.posterUrl))}" alt="${esc(v.posterAlt)}" loading="lazy"><span class="eyebrow">${esc(g.title)}</span><h2>${esc(v.title)}</h2><p>${esc(v.description)}</p></a>`;
 const POLICY="https://legal.jagex.com/docs/policies/fan-content-policy";
 const NOTICE="Created using intellectual property belonging to Jagex Limited under the terms of Jagex's Fan Content Policy. This content is not endorsed by or affiliated with Jagex.";
-const contact=process.env.COPYRIGHT_CONTACT_URL?safeSourceUrl(process.env.COPYRIGHT_CONTACT_URL):null;
 const notice=()=>'<aside class="rights-notice" aria-label="Jagex attribution">'+esc(NOTICE)+' <a href="'+POLICY+'">Fan Content Policy</a></aside>';
 const credits=g=>{
  const x=g.credits;if(!x)return "";
