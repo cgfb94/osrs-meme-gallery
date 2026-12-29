@@ -1,2 +1,41 @@
 # Gallery
 This is a separate static public catalogue, not the Meme Kit's private project store. Use synthetic fixtures for development. Never commit game cache, extracted geometry, editable proprietary scenes, private project metadata, private paths, unapproved memes or assets. Publication is an independent explicit owner choice. No deployment, CI expansion, paid service or repository visibility change without approval. Run npm test and npm run build; keep stable variant routes, portable relative object keys, static sharing metadata, accessible controls and deliberate playback.
+
+## GitHub-native task coordination (26 December 2026)
+
+### Task identity and registration
+
+- Before substantive implementation or review, establish a task identity: `[PROJECT]-[ISSUE] | [Revision] | [Short task description]`. Use MK (OSRS Meme Kit), SB (Scapbook), or MG (OSRS Meme Gallery), followed by the actual GitHub issue number, normally zero-padded to at least two digits (e.g. `MK-09 | R13 | Coffin Dance torso refinement`, `MK-13 | R5 | Anatomical fitting`, `MK-19 | R3 | Chathead catalogue`, `SB-12 | R2 | Sidebar refinement`). Use the explicitly assigned revision; for a newly registered, otherwise unversioned task start tracking at R1 and label it as a task revision, not inferred historical creative approval. Increment on an agreed revision, not every commit. Rename a task conversation when supported; otherwise prominently provide the suggested title in the first response. Do not rename an unrelated personal conversation.
+- GitHub Issues are the authoritative task registry. Before substantive implementation, find or create the assigned issue and register the full task identifier, named worker (agent or human, no invented account), selected branch and exact starting SHA, dependencies, scope, acceptance criteria, exact current status, next action, latest review deliverable or explicit absence, and required review gates. Link exact result branch/SHA and PR as evidence becomes available. Keep historical records and owner decisions; never infer a worker is running from a specification, a branch or stale label alone. Record the timestamp and source of last confirmed activity, and mark availability unknown when not verified.
+
+### Status lifecycle and dashboard
+
+Use these exact task states in the issue's current coordination record and the private **OSRS Development** GitHub Project Status field. Keep the one legacy `status:` label (where available) as a coarse filter, not a second authority.
+
+| Task status | Meaning | Legacy label |
+| --- | --- | --- |
+| Queued | Defined, not started; next action and prerequisite explicit | status:ready |
+| Running | Worker confirmed active on an assigned scope | status:in-progress |
+| Awaiting owner review | Review-ready evidence or a decision is required from the owner; worker is not presumed running | status:in-review |
+| Changes requested | Owner/reviewer requested corrections; next revision not presumed active | status:ready |
+| Blocked | Specific missing prerequisite, permission, hardware, or dependency; identify unblock action | status:blocked |
+| Awaiting integration | Implementation or scoped approval complete; independent reconciliation/tests/PR review remain | status:in-review |
+| Complete | All acceptance gates for this issue's scoped objective are met; does not imply unrelated release approval | status:done |
+| Deferred | Explicitly postponed or deliberately out of current scope | status:backlog |
+
+Use relevant `workstream:` labels and existing type labels. If a compatibility label is unavailable, retain the exact issue/Project status and report the label gap; do not invent a conflicting status. Close only after scoped acceptance (or record cancellation and its reason). Track implementation, engineering verification, visual/creative approval, integration, production completion and publication as distinct gates; a positive intermediate review is not final approval.
+
+The existing private OSRS Development GitHub Project is the authoritative cross-repository task dashboard, with views for Active development (Running and Changes requested), Owner review (Awaiting owner review), Integration (Awaiting integration), Blocked, and Backlog (Queued and Deferred). Maintain the exact status, identifier, identifiable next action and latest review deliverable by updating the linked Issue and Project item; related PRs are implementation evidence, not separate competing task identities. Do not duplicate an issue or remove historical items. If Project access is unavailable, update Issues and explicitly flag the dashboard sync pending. Never publish private repository details through the public Gallery.
+
+### Concurrent work and completion
+
+- Before changing source, check existing GitHub assignments, branch heads, worker reports and active worktree/source ownership. Record a portable worktree/task identifier, branch, exact base, owned files/modules, dependencies and expected deliverable in the issue or private dashboard; do not expose confidential absolute paths. Coordinate overlapping changes and use isolated worktrees; do not interrupt active workers, switch their branches, alter or delete their worktrees, stash/reset their files, or integrate unfinished work. Do not treat a pushed progress commit as completion.
+- Record whether a task needs GPU rendering, and coordinate a reservation/status for the local GTX 1650. Check confirmed active jobs, free VRAM and other workers before starting; at most one substantial GPU job at a time. Do not terminate another job or change host drivers, permissions or Docker. Prefer verified CUDA Cycles for eligible local Meme Kit render work and CPU-only development/CI defaults; if GPU access is unavailable, report it and use the existing supported CPU fallback only where appropriate. Never run expensive jobs solely to use allowance.
+- Every completion report begins with the standard task identifier and exact current status. Include exact commit/branch/PR, actual test results or explicitly unrun tests, review deliverables, unresolved limitations, next required action and independent approval gates. Update the GitHub Issue and Project item; no routine standalone Markdown handover. Technical findings, reproducibility or architectural decisions that warrant durable documentation may be tracked separately. Keep private evidence out of GitHub and use approved local/private review channels.
+
+- Before implementation, confirm the current integration baseline and the issue's assignment; use an isolated branch/worktree for concurrent tasks. Link the issue in the implementation PR, pin resulting commits, review the actual diff and update the issue with a concise comment covering tests, exact SHA, blockers and remaining review. Use draft PRs if review is pending; do not merge protected branches or change CI, visibility or publication without explicit owner approval. Do not force-push, delete active branches or modify another worker's worktree.
+- Use a shared private GitHub Project for cross-repository coordination when available; otherwise use repository issue filters and cross-links. GitHub Issues remain authoritative even if Projects access is unavailable. Do not make private repository information visible through the public Gallery repository or a public Project.
+- Markdown is for durable specifications, architectural decisions, technical findings and reproducibility details; link existing documents when useful. Routine task status and completion go in issue comments and PRs, not newly created standalone Markdown handovers. Preserve historical handovers and private task manifests/evidence. Only write a new technical note when the findings warrant durable documentation.
+- Keep private assets, cache-derived geometry, generated game media, confidential paths, credentials, references and production artifacts outside GitHub. Owner review of private media uses authorised local artifacts or private delivery; never attach these to Issues or PRs. Preserve all project-specific test, safety and approval requirements.
+
+Current release readiness is tracked in #1. Keep public issue summaries confined to public source and approved metadata; never reference private production details or private-project issue contents here.
