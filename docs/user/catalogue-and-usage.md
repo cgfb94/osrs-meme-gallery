@@ -46,3 +46,7 @@ Copyright or removal requests currently link to public GitHub issues, with a war
 ## Curator hand-off
 
 For source preparation, staging receipts, environment variables and build checks, use the [developer build and publication guide](../developer/build-and-publication.md). The local stage command is deliberately not a publisher: it can validate and copy selected files into a new local staging directory, but it does not upload them, configure hosting, or grant approval.
+
+### Media playback and downloads
+
+Select **Play preview** deliberately; video controls remain available if playback cannot start automatically. **Download** uses the native browser path for same-origin media. For a remote host, the gallery requests a browser download when its CORS policy permits it; this does not prove a completed download. If that request fails, use the separate **Open media** link (opens in a new tab) and save manually, subject to the media usage rules. The direct link is available without JavaScript and does not rely on an asynchronous popup.
